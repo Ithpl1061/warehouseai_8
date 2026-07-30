@@ -1,0 +1,16 @@
+node_modules/
+venv/
+__pycache__/
+*.pyc
+.env
+.env.local
+dist/
+build/
+.next/
+logs/*.log
+uploads/*
+!uploads/.gitkeep
+shared-uploads/*
+!shared-uploads/.gitkeep
+*.pt
+EasyOCR/

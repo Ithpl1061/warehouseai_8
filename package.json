@@ -1,0 +1,10 @@
+{
+  "name": "warehouse-ai-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Warehouse AI Vision Platform - monorepo root. Run each service from its own folder (backend/, ai-service/, frontend/) or use docker/docker-compose.yml.",
+  "scripts": {
+    "backend": "npm --prefix backend run dev",
+    "frontend": "npm --prefix frontend run dev"
+  }
+}

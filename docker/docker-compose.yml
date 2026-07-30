@@ -1,0 +1,102 @@
+version: "3.9"
+
+# All secrets (NVR password, JWT secret, etc.) are read from docker/.env, which is
+# git-ignored. Copy docker/.env.example to docker/.env and fill in real values -
+# never commit real credentials into this file or into source code.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: warehouse_ai
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/backend.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/warehouse_ai
+      AI_SERVICE: http://host.docker.internal:8000
+      AI_SERVICE_KEY: ${AI_SERVICE_KEY}
+      JWT_SECRET: ${JWT_SECRET}
+      CPPLUS_NVR_IP: ${NVR_IP}
+      CPPLUS_USERNAME: ${NVR_USERNAME}
+      CPPLUS_PASSWORD: ${NVR_PASSWORD}
+      CPPLUS_NVR_CHANNELS: ${NVR_CHANNELS}
+      ADMIN_DEFAULT_PASSWORD: ${ADMIN_DEFAULT_PASSWORD}
+      UPLOAD_PATH: /data/uploads
+    volumes:
+      # Bind mount (not a named volume) so this is the SAME folder on your actual
+      # machine's filesystem that the native ai-service process writes snapshots into -
+      # the two processes need to share real files here, not two separate Docker volumes.
+      - ../shared-uploads:/data/uploads
+    ports:
+      - "5001:5001"
+
+  ai-service:
+    build:
+      context: ..
+      dockerfile: docker/ai.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      AI_NVR_IP: ${NVR_IP}
+      AI_NVR_USERNAME: ${NVR_USERNAME}
+      AI_NVR_PASSWORD: ${NVR_PASSWORD}
+      AI_NVR_CHANNELS: ${NVR_CHANNELS}
+      AI_NVR_URL_STYLE: dahua
+      AI_NVR_STREAM_SUBTYPE: "1"
+      AI_BACKEND_URL: http://backend:5001
+      AI_AI_SERVICE_KEY: ${AI_SERVICE_KEY}
+      AI_UPLOAD_PATH: /data/uploads
+    volumes:
+      - uploads_data:/data/uploads
+    ports:
+      - "8000:8000"
+    # OPTIONAL - local laptop/USB webcam passthrough (Linux hosts only).
+    # Docker can only see a webcam if the host's /dev/videoN device is explicitly
+    # mapped in. Uncomment and list whatever indices `ls /dev/video*` shows on your
+    # Linux host. On macOS/Windows, Docker Desktop cannot pass USB webcams into a
+    # container at all (a Docker Desktop limitation, not something this app can work
+    # around) - on those platforms run the ai-service directly on the host instead
+    # of in Docker (see docs/INSTALL.md) if you need the built-in laptop camera.
+    # devices:
+    #   - /dev/video0:/dev/video0
+    #   - /dev/video1:/dev/video1
+    # IMPORTANT (macOS/Windows Docker Desktop): do NOT set network_mode: host here.
+    # Host networking is Linux-only in practice; on Mac/Windows it breaks inter-container
+    # DNS (this container couldn't resolve "backend" anymore) and disables published ports
+    # (frontend/nginx couldn't resolve "ai-service" either). The default bridge network
+    # already reaches the NVR fine via normal LAN routing through the host, so no special
+    # networking is needed.
+    #
+    # IMPORTANT: do NOT start this service with `docker compose up -d` (which starts
+    # everything). It will fight the native ai-service process (see scripts/start-mac.sh)
+    # for port 8000 and for the webcam/NVR connection. Always start only the three other
+    # services - `docker compose up -d postgres backend frontend` - or just run
+    # scripts/start-mac.sh, which does this for you.
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: docker/frontend.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:3000"
+
+volumes:
+  pgdata:
+  uploads_data:

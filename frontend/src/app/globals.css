@@ -1,0 +1,29 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body {
+  background-color: #0E1116;
+  color: #ECE8E1;
+  font-family: 'Inter', 'IBM Plex Sans', sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: #161B22; }
+::-webkit-scrollbar-thumb { background: #353F4B; border-radius: 6px; }
+
+.card {
+  background-color: #161B22;
+  border: 1px solid #232B35;
+  border-radius: 12px;
+}
+
+/* Used by CameraCard/CameraModal's barcode auto-zoom overlay: a quick zoom-in pop
+   when a fixed (non-PTZ) camera "zooms" digitally onto a just-detected barcode. */
+@keyframes zoomIn {
+  from { transform: scale(1.15); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}

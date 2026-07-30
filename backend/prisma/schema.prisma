@@ -1,0 +1,221 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  OPERATOR
+}
+
+enum CameraFunction {
+  BARCODE_SCAN
+  INTRUSION
+  VEHICLE
+  YARD
+  OCR
+  TIME_MOTION
+  GENERAL
+}
+
+enum CameraStatus {
+  ONLINE
+  OFFLINE
+  ERROR
+}
+
+// RTSP  = camera comes from a registered NVR/DVR (e.g. the CP Plus unit at 10.10.52.20)
+// LOCAL = a camera physically/USB-attached to the machine running the ai-service
+//         (laptop webcam or a USB camera), opened directly by OpenCV via device index.
+enum CameraSource {
+  RTSP
+  LOCAL
+}
+
+enum ScanDirection {
+  INBOUND
+  OUTBOUND
+  UNKNOWN
+}
+
+enum AlertType {
+  INTRUSION
+  VEHICLE
+  YARD
+  SYSTEM
+  CAMERA_OFFLINE
+}
+
+enum AlertSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum VehicleEvent {
+  ENTRY
+  EXIT
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      UserRole @default(OPERATOR)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model NVR {
+  id        String   @id @default(cuid())
+  name      String
+  ipAddress String
+  username  String
+  password  String
+  port      Int      @default(554)
+  createdAt DateTime @default(now())
+
+  cameras   Camera[]
+}
+
+model Camera {
+  id          String         @id @default(cuid())
+  name        String
+  source      CameraSource   @default(RTSP)
+
+  // --- RTSP (NVR-backed) cameras ---
+  channelNo   Int?
+  rtspUrl     String?
+  nvrId       String?
+  nvr         NVR?           @relation(fields: [nvrId], references: [id])
+
+  // --- LOCAL (laptop/USB) cameras ---
+  // OpenCV device index (0, 1, 2...) as enumerated by the ai-service's local
+  // camera discovery scan on the host running it.
+  deviceIndex Int?
+
+  location    String?
+  zone        String?
+  function    CameraFunction @default(GENERAL)
+  status      CameraStatus   @default(OFFLINE)
+  enabled     Boolean        @default(true)
+
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  scans       BarcodeScan[]
+  alerts      Alert[]
+  vehicles    VehicleEventLog[]
+  yardEvents  YardEvent[]
+  motionLogs  MotionLog[]
+  ocrReads    OcrReading[]
+
+  @@unique([nvrId, channelNo])
+  @@unique([source, deviceIndex])
+}
+
+model Product {
+  id          String        @id @default(cuid())
+  sku         String        @unique
+  name        String
+  description String?
+  barcode     String        @unique
+  quantity    Int           @default(0)
+  reorderAt   Int           @default(10)
+
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  scans       BarcodeScan[]
+}
+
+model BarcodeScan {
+  id            String        @id @default(cuid())
+  barcode       String
+  symbology     String?
+  direction     ScanDirection @default(UNKNOWN)
+  confidence    Float?
+  imagePath     String?
+  zoomImagePath String?
+
+  cameraId    String
+  camera      Camera        @relation(fields: [cameraId], references: [id])
+
+  productId   String?
+  product     Product?      @relation(fields: [productId], references: [id])
+
+  createdAt   DateTime      @default(now())
+}
+
+model Alert {
+  id         String        @id @default(cuid())
+  type       AlertType
+  severity   AlertSeverity @default(MEDIUM)
+  message    String
+  imagePath  String?
+  zone       String?
+  resolved   Boolean       @default(false)
+  resolvedAt DateTime?
+
+  cameraId   String?
+  camera     Camera?       @relation(fields: [cameraId], references: [id])
+
+  createdAt  DateTime      @default(now())
+}
+
+model VehicleEventLog {
+  id          String       @id @default(cuid())
+  plateNumber String?
+  event       VehicleEvent
+  imagePath   String?
+
+  cameraId    String
+  camera      Camera       @relation(fields: [cameraId], references: [id])
+
+  createdAt   DateTime     @default(now())
+}
+
+model YardEvent {
+  id          String    @id @default(cuid())
+  dockNumber  String?
+  plateNumber String?
+  status      String    @default("WAITING")
+  enteredAt   DateTime  @default(now())
+  exitedAt    DateTime?
+
+  cameraId    String
+  camera      Camera    @relation(fields: [cameraId], references: [id])
+}
+
+model MotionLog {
+  id              String   @id @default(cuid())
+  zone            String?
+  personCount     Int      @default(0)
+  avgDwellSeconds Float    @default(0)
+
+  cameraId        String
+  camera          Camera   @relation(fields: [cameraId], references: [id])
+
+  createdAt       DateTime @default(now())
+}
+
+model OcrReading {
+  id         String   @id @default(cuid())
+  text       String
+  fieldType  String?
+  imagePath  String?
+  confidence Float?
+
+  cameraId   String
+  camera     Camera   @relation(fields: [cameraId], references: [id])
+
+  createdAt  DateTime @default(now())
+}
